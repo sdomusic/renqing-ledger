@@ -1,0 +1,704 @@
+<!DOCTYPE html>
+<html lang="zh-CN">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width, initial-scale=1, viewport-fit=cover">
+<title>人情账本</title>
+<style>
+  :root{
+    --bg:#f6f1e7; --card:#fffdf8; --ink:#2b2118; --muted:#8a7a68; --line:#e7dcc9;
+    --red:#c0392b; --red-soft:#fbeae7; --slate:#4a5a6a; --slate-soft:#e8edf1;
+    --amber:#b07d2b; --amber-soft:#f7ecd4; --green:#2e7d52; --green-soft:#e4f2e9;
+    --shadow:0 2px 14px rgba(80,55,20,.08); --radius:16px;
+  }
+  *{box-sizing:border-box; -webkit-tap-highlight-color:transparent}
+  body{margin:0; background:var(--bg); color:var(--ink);
+    font-family:-apple-system,"PingFang SC","Microsoft YaHei","Noto Sans SC",sans-serif;
+    padding-bottom:84px}
+  .serif{font-family:"Noto Serif SC","Songti SC","SimSun",serif}
+  header{position:sticky; top:0; z-index:20; background:rgba(246,241,231,.92);
+    backdrop-filter:blur(8px); border-bottom:1px solid var(--line)}
+  .header-in{max-width:960px; margin:0 auto; padding:14px 16px 10px;
+    display:flex; align-items:center; gap:12px}
+  .seal{width:40px;height:40px;border-radius:10px;background:var(--red);color:#fff;
+    display:flex;align-items:center;justify-content:center;font-size:20px;font-weight:700;
+    box-shadow:var(--shadow); flex:none}
+  h1{font-size:21px; margin:0; letter-spacing:.06em}
+  .subtitle{font-size:12px; color:var(--muted); margin-top:2px}
+  .spacer{flex:1}
+  select,input,textarea{font:inherit; color:var(--ink)}
+  .year-select{border:1px solid var(--line); background:var(--card); border-radius:10px;
+    padding:8px 10px; font-size:14px}
+  .btn{border:none; cursor:pointer; border-radius:12px; padding:10px 16px; font-size:15px;
+    background:var(--red); color:#fff; font-weight:600; box-shadow:var(--shadow)}
+  .btn:active{transform:scale(.98)}
+  .btn.ghost{background:var(--card); color:var(--ink); border:1px solid var(--line); box-shadow:none}
+  .btn.danger{background:#fff; color:var(--red); border:1px solid #eec9c4; box-shadow:none}
+  .btn.small{padding:7px 12px; font-size:13px; border-radius:10px}
+  main{max-width:960px; margin:0 auto; padding:16px}
+  .cards{display:grid; grid-template-columns:repeat(4,1fr); gap:12px}
+  .card{background:var(--card); border:1px solid var(--line); border-radius:var(--radius);
+    padding:16px; box-shadow:var(--shadow)}
+  .card .label{font-size:13px; color:var(--muted)}
+  .card .value{font-size:26px; font-weight:700; margin-top:6px; font-variant-numeric:tabular-nums}
+  .card .sub{font-size:12px; color:var(--muted); margin-top:4px}
+  .value.out{color:var(--red)} .value.in{color:var(--green)}
+  .section-title{font-size:16px; font-weight:700; margin:22px 2px 10px; letter-spacing:.04em}
+  .cat-cards{display:grid; grid-template-columns:repeat(3,1fr); gap:12px}
+  .cat-card{cursor:pointer; transition:transform .12s}
+  .cat-card:active{transform:scale(.985)}
+  .cat-head{display:flex; align-items:center; gap:8px; font-weight:700; font-size:16px}
+  .dot{width:10px;height:10px;border-radius:50%; flex:none}
+  .cat-rows{margin-top:12px; display:grid; gap:6px; font-size:14px}
+  .cat-rows .row{display:flex; justify-content:space-between; font-variant-numeric:tabular-nums}
+  .cat-rows .row span:first-child{color:var(--muted)}
+  .chart{display:flex; align-items:flex-end; gap:6px; height:130px; padding-top:8px}
+  .bar-wrap{flex:1; display:flex; flex-direction:column; align-items:center; gap:6px; height:100%;
+    justify-content:flex-end}
+  .bars{display:flex; align-items:flex-end; gap:2px; height:96px}
+  .bar{width:9px; border-radius:4px 4px 0 0; min-height:2px}
+  .bar.out{background:var(--red)} .bar.in{background:var(--green)}
+  .bar-label{font-size:11px; color:var(--muted)}
+  .legend{display:flex; gap:16px; font-size:12px; color:var(--muted); margin-top:8px}
+  .legend i{display:inline-block;width:9px;height:9px;border-radius:3px;margin-right:5px}
+  .record{display:flex; gap:12px; align-items:center; background:var(--card);
+    border:1px solid var(--line); border-radius:14px; padding:13px 14px; margin-bottom:9px;
+    cursor:pointer; box-shadow:var(--shadow)}
+  .record:active{transform:scale(.995)}
+  .badge{flex:none; font-size:12px; font-weight:700; padding:5px 9px; border-radius:999px}
+  .badge.红事{background:var(--red-soft); color:var(--red)}
+  .badge.白事{background:var(--slate-soft); color:var(--slate)}
+  .badge.人情来往{background:var(--amber-soft); color:var(--amber)}
+  .record-main{flex:1; min-width:0}
+  .record-title{font-weight:600; font-size:15px; white-space:nowrap; overflow:hidden; text-overflow:ellipsis}
+  .record-meta{font-size:12px; color:var(--muted); margin-top:3px; white-space:nowrap;
+    overflow:hidden; text-overflow:ellipsis}
+  .record-amount{font-weight:700; font-size:16px; font-variant-numeric:tabular-nums; text-align:right}
+  .record-amount.out{color:var(--red)} .record-amount.in{color:var(--green)}
+  .pending-tag{display:inline-block; font-size:11px; color:var(--amber);
+    background:var(--amber-soft); border-radius:999px; padding:2px 8px; margin-top:4px}
+  .month-title{font-size:13px; color:var(--muted); font-weight:700; margin:16px 2px 8px;
+    display:flex; justify-content:space-between}
+  .toolbar{display:flex; gap:8px; flex-wrap:wrap; margin-bottom:12px; align-items:center}
+  .search{flex:1; min-width:160px; border:1px solid var(--line); background:var(--card);
+    border-radius:12px; padding:10px 14px; font-size:15px}
+  .chip{border:1px solid var(--line); background:var(--card); border-radius:999px;
+    padding:8px 14px; font-size:14px; cursor:pointer}
+  .chip.on{background:var(--ink); color:#fff; border-color:var(--ink)}
+  .empty{text-align:center; color:var(--muted); padding:48px 16px; font-size:15px; line-height:1.9}
+  .empty .big{font-size:40px}
+  nav{position:fixed; left:0; right:0; bottom:0; z-index:20;
+    background:rgba(255,253,248,.96); border-top:1px solid var(--line);
+    padding-bottom:env(safe-area-inset-bottom)}
+  .nav-in{max-width:960px; margin:0 auto; display:grid; grid-template-columns:repeat(4,1fr)}
+  .nav-btn{background:none; border:none; padding:10px 0 8px; font-size:13px; color:var(--muted);
+    cursor:pointer; display:flex; flex-direction:column; align-items:center; gap:3px}
+  .nav-btn .ico{font-size:20px; line-height:1}
+  .nav-btn.on{color:var(--red); font-weight:700}
+  .fab{position:fixed; right:18px; bottom:96px; z-index:21; width:58px; height:58px;
+    border-radius:50%; border:none; background:var(--red); color:#fff; font-size:30px;
+    box-shadow:0 6px 20px rgba(192,57,43,.4); cursor:pointer}
+  .modal-mask{position:fixed; inset:0; background:rgba(43,33,24,.45); z-index:30;
+    display:none; align-items:flex-end; justify-content:center}
+  .modal-mask.show{display:flex}
+  .modal{background:var(--card); width:100%; max-width:560px; max-height:92vh; overflow:auto;
+    border-radius:22px 22px 0 0; padding:20px 18px calc(20px + env(safe-area-inset-bottom))}
+  @media(min-width:640px){ .modal-mask{align-items:center} .modal{border-radius:22px} }
+  .modal h2{margin:0 0 4px; font-size:19px}
+  .field{margin-top:14px}
+  .field label{display:block; font-size:13px; color:var(--muted); margin-bottom:7px; font-weight:600}
+  .field input,.field select,.field textarea{width:100%; border:1px solid var(--line);
+    border-radius:12px; padding:11px 13px; font-size:16px; background:#fff}
+  .seg{display:grid; gap:8px}
+  .seg.c3{grid-template-columns:repeat(3,1fr)} .seg.c2{grid-template-columns:repeat(2,1fr)}
+  .seg button{border:1.5px solid var(--line); background:#fff; border-radius:13px;
+    padding:12px 6px; font-size:16px; font-weight:700; cursor:pointer; color:var(--muted)}
+  .seg button.on-红事{background:var(--red-soft); border-color:var(--red); color:var(--red)}
+  .seg button.on-白事{background:var(--slate-soft); border-color:var(--slate); color:var(--slate)}
+  .seg button.on-人情来往{background:var(--amber-soft); border-color:var(--amber); color:var(--amber)}
+  .seg button.on-out{background:var(--red-soft); border-color:var(--red); color:var(--red)}
+  .seg button.on-in{background:var(--green-soft); border-color:var(--green); color:var(--green)}
+  .preset-row{display:flex; flex-wrap:wrap; gap:7px; margin-top:8px}
+  .preset{border:1px solid var(--line); background:#fff; border-radius:999px;
+    padding:6px 12px; font-size:13px; cursor:pointer}
+  .preset.on{background:var(--ink); color:#fff}
+  .grid2{display:grid; grid-template-columns:1fr 1fr; gap:12px}
+  .modal-actions{display:flex; gap:10px; margin-top:22px}
+  .modal-actions .btn{flex:1; padding:14px; font-size:16px}
+  .hint{font-size:13px; color:var(--muted); line-height:1.7}
+  .person-row{display:flex; align-items:center; gap:12px; background:var(--card);
+    border:1px solid var(--line); border-radius:14px; padding:13px 14px; margin-bottom:9px;
+    cursor:pointer; box-shadow:var(--shadow)}
+  .avatar{width:42px;height:42px;border-radius:50%;background:var(--amber-soft);color:var(--amber);
+    display:flex;align-items:center;justify-content:center;font-weight:700;font-size:17px;flex:none}
+  .person-net{text-align:right; font-variant-numeric:tabular-nums}
+  .person-net .net{font-weight:700; font-size:15px}
+  .toast{position:fixed; left:50%; transform:translateX(-50%) translateY(20px); bottom:170px;
+    background:var(--ink); color:#fff; padding:12px 18px; border-radius:999px; font-size:14px;
+    z-index:50; opacity:0; pointer-events:none; transition:.25s; display:flex; gap:14px; align-items:center;
+    max-width:92vw}
+  .toast.show{opacity:1; transform:translateX(-50%) translateY(0); pointer-events:auto}
+  .toast button{background:none;border:none;color:#ffd9a8;font-weight:700;cursor:pointer;font-size:14px}
+  .auth-wrap{min-height:100vh; display:flex; align-items:center; justify-content:center; padding:20px}
+  .auth-card{background:var(--card); border:1px solid var(--line); border-radius:22px;
+    padding:34px 28px; width:100%; max-width:380px; box-shadow:var(--shadow); text-align:center}
+  .auth-card .seal{margin:0 auto 14px; width:56px; height:56px; font-size:27px; border-radius:15px}
+  .auth-card input{width:100%; border:1px solid var(--line); border-radius:12px;
+    padding:13px; font-size:17px; margin-top:14px; text-align:center; background:#fff}
+  .auth-card .btn{width:100%; padding:14px; margin-top:14px; font-size:16px}
+  .err{color:var(--red); font-size:14px; min-height:20px; margin-top:10px}
+  .backup-grid{display:grid; gap:12px}
+  @media(max-width:720px){
+    .cards{grid-template-columns:repeat(2,1fr)}
+    .cat-cards{grid-template-columns:1fr}
+    .card .value{font-size:22px}
+    h1{font-size:19px}
+    .header-add{display:none}
+  }
+</style>
+</head>
+<body>
+<div id="auth" style="display:none"></div>
+<div id="app" style="display:none">
+  <header>
+    <div class="header-in">
+      <div class="seal serif">情</div>
+      <div>
+        <h1 class="serif">人情账本</h1>
+        <div class="subtitle">红事 · 白事 · 人情来往</div>
+      </div>
+      <div class="spacer"></div>
+      <select class="year-select" id="yearSelect"></select>
+      <button class="btn header-add" onclick="openForm()">＋ 记一笔</button>
+    </div>
+  </header>
+  <main id="main"></main>
+  <button class="fab" onclick="openForm()" aria-label="记一笔">＋</button>
+  <nav><div class="nav-in" id="nav"></div></nav>
+</div>
+
+<div class="modal-mask" id="formMask">
+  <div class="modal">
+    <h2 id="formTitle">记一笔</h2>
+    <div class="hint" id="formHint"></div>
+    <div class="field">
+      <label>类别</label>
+      <div class="seg c3" id="catSeg"></div>
+    </div>
+    <div class="field">
+      <label>方向</label>
+      <div class="seg c2" id="dirSeg">
+        <button type="button" data-dir="out" onclick="setDir('out')">我随礼 · 支出</button>
+        <button type="button" data-dir="in" onclick="setDir('in')">我收礼 · 收入</button>
+      </div>
+    </div>
+    <div class="grid2">
+      <div class="field">
+        <label>对方姓名 *</label>
+        <input id="fPerson" list="personList" placeholder="如：张三" autocomplete="off">
+        <datalist id="personList"></datalist>
+      </div>
+      <div class="field">
+        <label>关系</label>
+        <select id="fRelation">
+          <option value="">未填</option><option>亲戚</option><option>朋友</option>
+          <option>同事</option><option>同学</option><option>邻居</option>
+          <option>战友</option><option>其他</option>
+        </select>
+      </div>
+    </div>
+    <div class="field">
+      <label>事由</label>
+      <input id="fEvent" placeholder="如：结婚、生子、丧事" autocomplete="off">
+      <div class="preset-row" id="eventPresets"></div>
+    </div>
+    <div class="grid2">
+      <div class="field">
+        <label>金额（元）*</label>
+        <input id="fAmount" type="number" inputmode="decimal" min="0" step="any" placeholder="0">
+        <div class="preset-row" id="amountPresets"></div>
+      </div>
+      <div class="field">
+        <label>日期 *</label>
+        <input id="fDate" type="date">
+      </div>
+    </div>
+    <div class="grid2">
+      <div class="field">
+        <label>方式</label>
+        <select id="fMethod">
+          <option value="">未填</option><option>现金</option><option>微信</option>
+          <option>支付宝</option><option>银行转账</option><option>实物</option><option>其他</option>
+        </select>
+      </div>
+      <div class="field" id="returnedField">
+        <label>回礼状态</label>
+        <select id="fReturned">
+          <option value="pending">待回礼</option>
+          <option value="done">已回礼</option>
+          <option value="none">不用回</option>
+        </select>
+      </div>
+    </div>
+    <div class="grid2">
+      <div class="field">
+        <label>地点</label>
+        <input id="fPlace" placeholder="可选" autocomplete="off">
+      </div>
+      <div class="field">
+        <label>备注</label>
+        <input id="fNote" placeholder="可选" autocomplete="off">
+      </div>
+    </div>
+    <div class="err" id="formErr"></div>
+    <div class="modal-actions">
+      <button class="btn ghost" onclick="closeForm()">取消</button>
+      <button class="btn danger" id="deleteBtn" style="display:none;flex:0 0 92px" onclick="deleteRecord()">删除</button>
+      <button class="btn" onclick="saveRecord()">保存</button>
+    </div>
+  </div>
+</div>
+
+<div class="toast" id="toast"></div>
+<input type="file" id="importFile" accept=".json,application/json" style="display:none">
+
+<script>
+const CATS = ["红事","白事","人情来往"];
+const CAT_COLOR = {"红事":"var(--red)","白事":"var(--slate)","人情来往":"var(--amber)"};
+const EVENT_PRESETS = {
+  "红事":["结婚","订婚","生子","满月","百天","周岁","乔迁","寿宴","升学","开业","参军","其他红事"],
+  "白事":["丧事","周年祭","迁坟","其他白事"],
+  "人情来往":["节日拜访","探病","过年红包","压岁钱","帮忙答谢","借款往来","其他往来"]
+};
+let records = [];
+let view = "overview";
+let year = new Date().getFullYear();
+let filterCat = "全部", filterDir = "全部", searchText = "", personSearch = "";
+let editingId = null, formCat = "红事", formDir = "out";
+let toastTimer = null;
+
+const $ = id => document.getElementById(id);
+const money = n => "¥" + Number(n).toLocaleString("zh-CN",{maximumFractionDigits:2});
+const esc = s => String(s ?? "").replace(/[&<>"']/g, c => ({"&":"&amp;","<":"&lt;",">":"&gt;",'"':"&quot;","'":"&#39;"}[c]));
+
+async function api(path, opts={}){
+  const res = await fetch(path, {headers:{"Content-Type":"application/json"}, ...opts});
+  const data = await res.json().catch(()=>({}));
+  if(!res.ok) throw new Error(data.error || ("请求失败 " + res.status));
+  return data;
+}
+
+function toast(msg, actionLabel, actionFn){
+  const t = $("toast");
+  t.innerHTML = "<span>" + esc(msg) + "</span>" +
+    (actionLabel ? '<button id="toastBtn">' + esc(actionLabel) + "</button>" : "");
+  t.classList.add("show");
+  if(actionLabel) $("toastBtn").onclick = () => { t.classList.remove("show"); actionFn(); };
+  clearTimeout(toastTimer);
+  toastTimer = setTimeout(()=>t.classList.remove("show"), 4500);
+}
+
+/* ---------- auth ---------- */
+async function boot(){
+  const me = await api("/api/me");
+  if(me.password_state === "unset") return showAuth(true);
+  if(!me.authed) return showAuth(false);
+  showApp();
+}
+function showAuth(isSetup){
+  $("app").style.display = "none";
+  $("auth").style.display = "block";
+  $("auth").innerHTML = `
+    <div class="auth-wrap"><div class="auth-card">
+      <div class="seal serif">情</div>
+      <h1 class="serif" style="font-size:24px">人情账本</h1>
+      <div class="hint" style="margin-top:8px">${isSetup
+        ? "首次使用，请设置一个访问密码。<br>以后打开账本都要输这个密码，请记好。"
+        : "红事 · 白事 · 人情来往<br>请输入密码打开账本"}</div>
+      <input id="authPw" type="password" placeholder="${isSetup ? "设置密码（至少4位）" : "密码"}"
+        onkeydown="if(event.key==='Enter')submitAuth(${isSetup})">
+      ${isSetup ? '<input id="authPw2" type="password" placeholder="再输一次确认" onkeydown="if(event.key===\'Enter\')submitAuth(true)">' : ""}
+      <button class="btn" onclick="submitAuth(${isSetup})">${isSetup ? "设置密码并进入" : "打开账本"}</button>
+      <div class="err" id="authErr"></div>
+    </div></div>`;
+  setTimeout(()=>$("authPw").focus(), 60);
+}
+async function submitAuth(isSetup){
+  const pw = $("authPw").value;
+  try{
+    if(isSetup){
+      if(pw.length < 4) throw new Error("密码至少 4 位");
+      if(pw !== $("authPw2").value) throw new Error("两次密码不一致");
+      await api("/api/setup", {method:"POST", body:JSON.stringify({password:pw})});
+    }else{
+      await api("/api/login", {method:"POST", body:JSON.stringify({password:pw})});
+    }
+    showApp();
+  }catch(e){ $("authErr").textContent = e.message === "need_setup" ? "请先设置密码" : e.message; }
+}
+async function showApp(){
+  $("auth").style.display = "none";
+  $("app").style.display = "block";
+  await loadRecords();
+  renderNav(); render();
+}
+async function loadRecords(){
+  const data = await api("/api/records");
+  records = data.records;
+  const years = [...new Set(records.map(r=>+r.date.slice(0,4)))];
+  const nowY = new Date().getFullYear();
+  if(!years.includes(nowY)) years.push(nowY);
+  years.sort((a,b)=>b-a);
+  if(!years.includes(year)) year = years[0];
+  $("yearSelect").innerHTML = years.map(y =>
+    `<option value="${y}" ${y===year?"selected":""}>${y} 年</option>`).join("") +
+    `<option value="all" ${year==="all"?"selected":""}>全部年份</option>`;
+  const people = [...new Set(records.map(r=>r.person))];
+  $("personList").innerHTML = people.map(p=>`<option value="${esc(p)}">`).join("");
+}
+$("yearSelect").addEventListener("change", e => {
+  year = e.target.value === "all" ? "all" : +e.target.value;
+  render();
+});
+
+/* ---------- views ---------- */
+const NAV = [["overview","总览","▦"],["list","明细","☰"],["people","往来","👥"],["backup","备份","⛁"]];
+function renderNav(){
+  $("nav").innerHTML = NAV.map(([v,label,ico]) =>
+    `<button class="nav-btn ${view===v?"on":""}" onclick="setView('${v}')">
+       <span class="ico">${ico}</span>${label}</button>`).join("");
+}
+function setView(v){ view = v; renderNav(); render(); window.scrollTo(0,0); }
+function inYear(r){ return year === "all" || +r.date.slice(0,4) === year; }
+function sum(list, dir){ return list.filter(r=>r.direction===dir).reduce((s,r)=>s+r.amount,0); }
+
+function render(){
+  if(view === "overview") renderOverview();
+  else if(view === "list") renderList();
+  else if(view === "people") renderPeople();
+  else renderBackup();
+}
+
+function recordHtml(r){
+  const pending = r.direction === "in" && r.returned === "pending";
+  return `<div class="record" onclick="openForm(${r.id})">
+    <span class="badge ${r.category}">${r.category}</span>
+    <div class="record-main">
+      <div class="record-title">${esc(r.person)}${r.event ? " · " + esc(r.event) : ""}</div>
+      <div class="record-meta">${r.date}${r.relation ? " · " + esc(r.relation) : ""}${r.method ? " · " + esc(r.method) : ""}${r.place ? " · " + esc(r.place) : ""}${r.note ? " · " + esc(r.note) : ""}</div>
+      ${pending ? '<span class="pending-tag">待回礼</span>' : ""}
+    </div>
+    <div class="record-amount ${r.direction}">${r.direction==="out" ? "−" : "+"}${money(r.amount)}</div>
+  </div>`;
+}
+
+function renderOverview(){
+  const list = records.filter(inYear);
+  const out = sum(list,"out"), inn = sum(list,"in");
+  const pending = records.filter(r=>r.direction==="in" && r.returned==="pending");
+  const pendingSum = pending.reduce((s,r)=>s+r.amount,0);
+  const yearLabel = year === "all" ? "全部年份" : year + " 年";
+  let html = `<div class="cards">
+    <div class="card"><div class="label">${yearLabel}随礼支出</div>
+      <div class="value out">${money(out)}</div>
+      <div class="sub">${list.filter(r=>r.direction==="out").length} 笔</div></div>
+    <div class="card"><div class="label">${yearLabel}收礼收入</div>
+      <div class="value in">${money(inn)}</div>
+      <div class="sub">${list.filter(r=>r.direction==="in").length} 笔</div></div>
+    <div class="card"><div class="label">净支出</div>
+      <div class="value">${money(out-inn)}</div>
+      <div class="sub">支出减收入</div></div>
+    <div class="card" style="cursor:pointer" onclick="showPending()">
+      <div class="label">待回礼</div>
+      <div class="value" style="color:var(--amber)">${pending.length} 笔</div>
+      <div class="sub">共收 ${money(pendingSum)}，点开看</div></div>
+  </div>`;
+
+  html += `<div class="section-title">三类账</div><div class="cat-cards">`;
+  for(const cat of CATS){
+    const cl = list.filter(r=>r.category===cat);
+    html += `<div class="card cat-card" onclick="filterByCat('${cat}')">
+      <div class="cat-head"><span class="dot" style="background:${CAT_COLOR[cat]}"></span>${cat}
+        <span style="color:var(--muted);font-size:13px;font-weight:400">${cl.length} 笔</span></div>
+      <div class="cat-rows">
+        <div class="row"><span>随礼支出</span><b style="color:var(--red)">${money(sum(cl,"out"))}</b></div>
+        <div class="row"><span>收礼收入</span><b style="color:var(--green)">${money(sum(cl,"in"))}</b></div>
+        <div class="row"><span>净支出</span><b>${money(sum(cl,"out")-sum(cl,"in"))}</b></div>
+      </div></div>`;
+  }
+  html += `</div>`;
+
+  if(year !== "all"){
+    const months = Array.from({length:12},(_,i)=>i+1);
+    const mOut = months.map(m=>sum(list.filter(r=>+r.date.slice(5,7)===m),"out"));
+    const mIn  = months.map(m=>sum(list.filter(r=>+r.date.slice(5,7)===m),"in"));
+    const max = Math.max(...mOut, ...mIn, 1);
+    html += `<div class="section-title">${year} 年每月往来</div><div class="card">
+      <div class="chart">${months.map((m,i)=>`
+        <div class="bar-wrap" title="${m}月 支出${money(mOut[i])} 收入${money(mIn[i])}">
+          <div class="bars">
+            <div class="bar out" style="height:${Math.max(2,mOut[i]/max*96)}px"></div>
+            <div class="bar in" style="height:${Math.max(2,mIn[i]/max*96)}px"></div>
+          </div><div class="bar-label">${m}月</div>
+        </div>`).join("")}
+      </div>
+      <div class="legend"><span><i style="background:var(--red)"></i>随礼支出</span>
+      <span><i style="background:var(--green)"></i>收礼收入</span></div></div>`;
+  }
+
+  const recent = records.slice(0,8);
+  html += `<div class="section-title">最近记录</div>`;
+  html += recent.length ? recent.map(recordHtml).join("")
+    : `<div class="empty"><div class="big">🧧</div>账本还是空的<br>点右下角「＋」记第一笔</div>`;
+  $("main").innerHTML = html;
+}
+function filterByCat(cat){ filterCat = cat; filterDir = "全部"; searchText = ""; setView("list"); }
+function showPending(){ filterCat = "全部"; filterDir = "pending"; searchText = ""; setView("list"); }
+
+function renderList(){
+  let list = records.filter(inYear);
+  if(filterCat !== "全部") list = list.filter(r=>r.category===filterCat);
+  if(filterDir === "out" || filterDir === "in") list = list.filter(r=>r.direction===filterDir);
+  if(filterDir === "pending") list = records.filter(r=>r.direction==="in" && r.returned==="pending");
+  if(searchText){
+    const q = searchText.toLowerCase();
+    list = list.filter(r => [r.person,r.event,r.relation,r.place,r.note].join(" ").toLowerCase().includes(q));
+  }
+  const chips = (items, current, fn) => items.map(([v,label]) =>
+    `<button class="chip ${current===v?"on":""}" onclick="${fn}('${v}')">${label}</button>`).join("");
+  let html = `<div class="toolbar">
+      <input class="search" placeholder="搜姓名、事由、备注…" value="${esc(searchText)}"
+        oninput="searchText=this.value;renderListKeepFocus()">
+    </div>
+    <div class="toolbar">
+      ${chips([["全部","全部"],["红事","红事"],["白事","白事"],["人情来往","人情来往"]], filterCat, "setFilterCat")}
+    </div>
+    <div class="toolbar">
+      ${chips([["全部","全部方向"],["out","随礼支出"],["in","收礼收入"],["pending","待回礼"]], filterDir, "setFilterDir")}
+      <span class="hint" style="margin-left:auto">${list.length} 笔 · 支出 ${money(sum(list,"out"))} · 收入 ${money(sum(list,"in"))}</span>
+    </div>`;
+  if(!list.length){
+    html += `<div class="empty"><div class="big">🍃</div>没有符合条件的记录</div>`;
+  }else{
+    let lastMonth = "";
+    for(const r of list){
+      const month = r.date.slice(0,7);
+      if(month !== lastMonth){
+        lastMonth = month;
+        const ml = list.filter(x=>x.date.slice(0,7)===month);
+        html += `<div class="month-title"><span>${month.replace("-"," 年 ")} 月</span>
+          <span>支出 ${money(sum(ml,"out"))} · 收入 ${money(sum(ml,"in"))}</span></div>`;
+      }
+      html += recordHtml(r);
+    }
+  }
+  $("main").innerHTML = html;
+}
+function renderListKeepFocus(){
+  const pos = document.querySelector(".search")?.selectionStart;
+  renderList();
+  const el = document.querySelector(".search");
+  if(el){ el.focus(); el.setSelectionRange(pos,pos); }
+}
+function setFilterCat(v){ filterCat = v; renderList(); }
+function setFilterDir(v){ filterDir = v; renderList(); }
+
+function peopleStats(){
+  const map = new Map();
+  for(const r of records){
+    if(!map.has(r.person)) map.set(r.person, {person:r.person, relation:"", out:0, inn:0,
+      count:0, lastDate:"", lastIn:null, lastOut:null, pending:0});
+    const p = map.get(r.person);
+    p.count++;
+    if(r.relation) p.relation = r.relation;
+    if(r.date > p.lastDate) p.lastDate = r.date;
+    if(r.direction === "out"){ p.out += r.amount; if(!p.lastOut || r.date > p.lastOut.date) p.lastOut = r; }
+    else { p.inn += r.amount; if(!p.lastIn || r.date > p.lastIn.date) p.lastIn = r;
+           if(r.returned === "pending") p.pending++; }
+  }
+  return [...map.values()].sort((a,b)=>b.lastDate.localeCompare(a.lastDate));
+}
+function renderPeople(){
+  let people = peopleStats();
+  if(personSearch) people = people.filter(p=>p.person.includes(personSearch));
+  let html = `<div class="toolbar">
+    <input class="search" placeholder="搜对方姓名…" value="${esc(personSearch)}"
+      oninput="personSearch=this.value;renderPeopleKeepFocus()">
+    <span class="hint">${people.length} 人</span></div>
+    <div class="hint" style="margin-bottom:12px">净差 = 我随的 − 对方给我的。正数说明我给得多，下次对方有事可参考对方上次给的数。</div>`;
+  if(!people.length) html += `<div class="empty"><div class="big">👥</div>还没有往来记录</div>`;
+  for(const p of people){
+    const net = p.out - p.inn;
+    html += `<div class="person-row" onclick="openPerson('${esc(p.person).replace(/'/g,"\\'")}')">
+      <div class="avatar">${esc(p.person.slice(0,1))}</div>
+      <div class="record-main">
+        <div class="record-title">${esc(p.person)}${p.relation ? ' <span style="color:var(--muted);font-size:12px">'+esc(p.relation)+"</span>" : ""}</div>
+        <div class="record-meta">${p.count} 笔 · 最近 ${p.lastDate}${p.pending ? " · 待回礼 "+p.pending+" 笔" : ""}</div>
+      </div>
+      <div class="person-net">
+        <div class="net" style="color:${net>0?"var(--red)":net<0?"var(--green)":"var(--muted)"}">
+          ${net>0?"我多给 ":""}${net<0?"对方多给 ":""}${money(Math.abs(net))}</div>
+        <div class="record-meta">我随 ${money(p.out)} · 收 ${money(p.inn)}</div>
+      </div></div>`;
+  }
+  $("main").innerHTML = html;
+}
+function renderPeopleKeepFocus(){
+  const pos = document.querySelector(".search")?.selectionStart;
+  renderPeople();
+  const el = document.querySelector(".search");
+  if(el){ el.focus(); el.setSelectionRange(pos,pos); }
+}
+function openPerson(person){
+  searchText = person; filterCat = "全部"; filterDir = "全部";
+  const p = peopleStats().find(x=>x.person===person);
+  setView("list");
+  if(p && p.lastIn) toast(`${person} 上次给我 ${money(p.lastIn.amount)}（${p.lastIn.date} ${p.lastIn.event||""}）`);
+}
+
+function renderBackup(){
+  $("main").innerHTML = `
+    <div class="section-title">备份与导出</div>
+    <div class="backup-grid">
+      <div class="card">
+        <b>导出备份（JSON）</b>
+        <div class="hint" style="margin:8px 0 12px">全部 ${records.length} 笔记录。换机器、重装系统前先导出一份存好，导入即可恢复。</div>
+        <button class="btn" onclick="location.href='/api/export.json'">下载 JSON 备份</button>
+      </div>
+      <div class="card">
+        <b>导出表格（CSV）</b>
+        <div class="hint" style="margin:8px 0 12px">用 Excel / WPS 打开查看、打印。</div>
+        <button class="btn ghost" onclick="location.href='/api/export.csv'">下载 CSV 表格</button>
+      </div>
+      <div class="card">
+        <b>导入备份</b>
+        <div class="hint" style="margin:8px 0 12px">选择之前导出的 JSON。导入会<b>整体替换</b>当前账本，替换前服务器会自动留一份快照。</div>
+        <button class="btn ghost" onclick="document.getElementById('importFile').click()">选择备份文件导入</button>
+      </div>
+      <div class="card">
+        <b>账号</b>
+        <div class="hint" style="margin:8px 0 12px">修改访问密码，或退出登录。</div>
+        <div style="display:flex;gap:10px;flex-wrap:wrap">
+          <button class="btn ghost" onclick="changePassword()">修改密码</button>
+          <button class="btn ghost" onclick="logout()">退出登录</button>
+        </div>
+      </div>
+      <div class="hint" style="text-align:center;padding:6px">数据存在你自己部署的服务器上（SQLite），不经过任何第三方。</div>
+    </div>`;
+}
+$("importFile").addEventListener("change", async e => {
+  const file = e.target.files[0];
+  e.target.value = "";
+  if(!file) return;
+  try{
+    const data = JSON.parse(await file.text());
+    const list = data.records || data;
+    if(!Array.isArray(list)) throw new Error("文件里没有记录");
+    if(!confirm(`备份里有 ${list.length} 笔记录。\n导入会整体替换当前 ${records.length} 笔，确定吗？`)) return;
+    const res = await api("/api/import", {method:"POST", body:JSON.stringify({records:list})});
+    await loadRecords(); render();
+    toast(`导入成功，共 ${res.imported} 笔`);
+  }catch(err){ toast("导入失败：" + err.message); }
+});
+async function changePassword(){
+  const oldPw = prompt("请输入原密码");
+  if(oldPw === null) return;
+  const newPw = prompt("请输入新密码（至少 4 位）");
+  if(newPw === null) return;
+  try{
+    await api("/api/change-password", {method:"POST",
+      body:JSON.stringify({old_password:oldPw, new_password:newPw})});
+    toast("密码已修改");
+  }catch(e){ toast(e.message); }
+}
+async function logout(){
+  await api("/api/logout", {method:"POST", body:"{}"}).catch(()=>{});
+  location.reload();
+}
+
+/* ---------- form ---------- */
+function renderCatSeg(){
+  $("catSeg").innerHTML = CATS.map(c =>
+    `<button type="button" class="${formCat===c?"on-"+c:""}" onclick="setCat('${c}')">${c}</button>`).join("");
+  $("eventPresets").innerHTML = EVENT_PRESETS[formCat].map(ev =>
+    `<button type="button" class="preset ${$("fEvent").value===ev?"on":""}" onclick="setEvent('${ev}')">${ev}</button>`).join("");
+}
+function setCat(c){ formCat = c; renderCatSeg(); }
+function setEvent(ev){ $("fEvent").value = ev; renderCatSeg(); }
+function setDir(d){
+  formDir = d;
+  document.querySelectorAll("#dirSeg button").forEach(b =>
+    b.className = b.dataset.dir === d ? "on-" + d : "");
+  $("returnedField").style.display = d === "in" ? "" : "none";
+}
+function openForm(id){
+  editingId = id || null;
+  const r = id ? records.find(x=>x.id===id) : null;
+  $("formTitle").textContent = r ? "修改记录" : "记一笔";
+  $("formHint").textContent = r ? `${r.date} · ${r.category}` : "红事白事随礼、收礼，人情往来都记在这里";
+  $("formErr").textContent = "";
+  formCat = r ? r.category : "红事";
+  $("fPerson").value = r ? r.person : "";
+  $("fRelation").value = r ? r.relation : "";
+  $("fEvent").value = r ? r.event : "";
+  $("fAmount").value = r ? r.amount : "";
+  $("fDate").value = r ? r.date : new Date().toLocaleDateString("sv-SE");
+  $("fMethod").value = r ? r.method : "";
+  $("fReturned").value = r ? r.returned : "pending";
+  $("fPlace").value = r ? r.place : "";
+  $("fNote").value = r ? r.note : "";
+  $("deleteBtn").style.display = r ? "" : "none";
+  $("amountPresets").innerHTML = [200,300,500,600,800,1000].map(n =>
+    `<button type="button" class="preset" onclick="document.getElementById('fAmount').value=${n}">${n}</button>`).join("");
+  renderCatSeg();
+  setDir(r ? r.direction : "out");
+  // 选了人时提示往来参考
+  $("fPerson").oninput = () => {
+    const p = peopleStats().find(x=>x.person===$("fPerson").value.trim());
+    $("formHint").textContent = p
+      ? `与${p.person}往来 ${p.count} 笔：我随 ${money(p.out)}，收 ${money(p.inn)}` +
+        (p.lastIn ? `；对方上次给我 ${money(p.lastIn.amount)}` : "")
+      : (r ? `${r.date} · ${r.category}` : "红事白事随礼、收礼，人情往来都记在这里");
+  };
+  $("formMask").classList.add("show");
+  if(!r) setTimeout(()=>$("fPerson").focus(), 80);
+}
+function closeForm(){ $("formMask").classList.remove("show"); }
+$("formMask").addEventListener("click", e => { if(e.target === $("formMask")) closeForm(); });
+
+async function saveRecord(){
+  const payload = {
+    category: formCat, direction: formDir,
+    person: $("fPerson").value.trim(), relation: $("fRelation").value,
+    event: $("fEvent").value.trim(), amount: parseFloat($("fAmount").value),
+    date: $("fDate").value, method: $("fMethod").value,
+    returned: $("fReturned").value, place: $("fPlace").value.trim(),
+    note: $("fNote").value.trim()
+  };
+  if(!payload.person) return $("formErr").textContent = "请填写对方姓名";
+  if(!(payload.amount > 0)) return $("formErr").textContent = "请填写金额";
+  if(!payload.date) return $("formErr").textContent = "请选择日期";
+  try{
+    if(editingId) await api("/api/records/" + editingId, {method:"PUT", body:JSON.stringify(payload)});
+    else await api("/api/records", {method:"POST", body:JSON.stringify(payload)});
+    closeForm();
+    await loadRecords(); render();
+    toast(editingId ? "已保存修改" : `记好了：${payload.person} ${money(payload.amount)}`);
+  }catch(e){ $("formErr").textContent = e.message; }
+}
+async function deleteRecord(){
+  const r = records.find(x=>x.id===editingId);
+  if(!r || !confirm(`删除这笔？\n${r.date} ${r.person} ${r.event} ${money(r.amount)}`)) return;
+  await api("/api/records/" + editingId, {method:"DELETE"});
+  closeForm();
+  await loadRecords(); render();
+  toast("已删除", "撤销", async () => {
+    await api("/api/records", {method:"POST", body:JSON.stringify(r)});
+    await loadRecords(); render();
+  });
+}
+
+boot().catch(e => { document.body.innerHTML = '<div class="empty">打不开账本：' + esc(e.message) + "</div>"; });
+</script>
+</body>
+</html>
