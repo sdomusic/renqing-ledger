@@ -1,0 +1,13 @@
+services:
+  renqing-ledger:
+    image: ghcr.io/sdomusic/renqing-ledger:latest
+    container_name: renqing-ledger
+    restart: unless-stopped
+    ports:
+      - "8767:8767"
+    environment:
+      TZ: "Asia/Shanghai"
+      # 可选：填了就用这个密码登录，不填则首次打开网页自己设置
+      # APP_PASSWORD: "改成你的密码"
+    volumes:
+      - ./data:/app/data
