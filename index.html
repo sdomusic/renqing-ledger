@@ -630,7 +630,7 @@ function renderBackup(){
         <div class="hint" id="tgStatus" style="margin-bottom:10px">最近备份状态：加载中…</div>
         <div style="display:flex;gap:10px;flex-wrap:wrap">
           <button class="btn ghost" onclick="saveTgConfig()">保存设置</button>
-          <button class="btn" onclick="sendTgNow()">立即发送一次到 TG</button>
+          <button class="btn" onclick="sendTgNow(this)">立即发送一次到 TG</button>
         </div>
       </div>
       <div class="card">
@@ -666,11 +666,20 @@ async function saveTgConfig(){
     toast("TG 备份设置已保存"); loadTgConfig();
   }catch(e){ toast(e.message); }
 }
-async function sendTgNow(){
+async function sendTgNow(btn){
+  const status = document.getElementById("tgStatus");
+  if(btn) btn.disabled = true;
+  status.textContent = "正在发送到 TG…";
   try{
-    const res = await api("/api/backup/telegram", {method:"POST", body:"{}"});
-    toast("已发送到 TG"); loadTgConfig();
-  }catch(e){ toast("发送失败：" + e.message); loadTgConfig(); }
+    await api("/api/backup/telegram", {method:"POST", body:"{}"});
+    status.textContent = "✅ 发送成功（" + new Date().toLocaleTimeString("zh-CN",{hour12:false}) + "），去 TG 看看收到没";
+    toast("已发送到 TG");
+  }catch(e){
+    status.textContent = "❌ 发送失败：" + e.message;
+    toast("发送失败：" + e.message);
+  }finally{
+    if(btn) btn.disabled = false;
+  }
 }
 $("importFile").addEventListener("change", async e => {
   const file = e.target.files[0];
