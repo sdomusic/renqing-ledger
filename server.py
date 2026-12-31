@@ -633,7 +633,9 @@ class Handler(BaseHTTPRequestHandler):
             if path == "/api/backup/telegram":
                 try:
                     send_backup_to_telegram("手动备份")
+                    print("[Backup Scheduler] 手动发送成功", flush=True)
                 except Exception as exc:
+                    print(f"[Backup Scheduler] 手动发送失败: {exc}", flush=True)
                     return self.send_json({"error": str(exc)}, 400)
                 with db() as conn2:
                     cfg = tg_config(conn2)
