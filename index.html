@@ -617,6 +617,21 @@ function renderBackup(){
         <button class="btn ghost" onclick="document.getElementById('importFile').click()">选择备份文件导入</button>
       </div>
       <div class="card">
+        <b>Telegram 夜间自动备份</b>
+        <div class="hint" style="margin:8px 0 12px">有数据新增/修改时，次日凌晨将账本 JSON 发送到你的 TG 机器人；无变更不发。</div>
+        <label style="display:flex;align-items:center;gap:8px;margin-bottom:10px"><input type="checkbox" id="tgEnabled"> 启用定时</label>
+        <input id="tgToken" placeholder="Bot Token（已保存则留空不改）" style="width:100%;margin-bottom:8px">
+        <div style="display:flex;gap:8px;margin-bottom:8px">
+          <input id="tgChatId" placeholder="Chat ID（你的数字 ID）" style="flex:1">
+          <input id="tgTime" type="time" value="03:00" style="width:120px">
+        </div>
+        <div class="hint" id="tgStatus" style="margin-bottom:10px">最近备份状态：加载中…</div>
+        <div style="display:flex;gap:10px;flex-wrap:wrap">
+          <button class="btn ghost" onclick="saveTgConfig()">保存设置</button>
+          <button class="btn" onclick="sendTgNow()">立即发送一次到 TG</button>
+        </div>
+      </div>
+      <div class="card">
         <b>账号</b>
         <div class="hint" style="margin:8px 0 12px">修改访问密码，或退出登录。</div>
         <div style="display:flex;gap:10px;flex-wrap:wrap">
@@ -626,6 +641,34 @@ function renderBackup(){
       </div>
       <div class="hint" style="text-align:center;padding:6px">数据存在你自己部署的服务器上（SQLite），不经过任何第三方。</div>
     </div>`;
+  loadTgConfig();
+}
+async function loadTgConfig(){
+  try{
+    const cfg = await api("/api/tg-config");
+    document.getElementById("tgEnabled").checked = !!cfg.enabled;
+    document.getElementById("tgChatId").value = cfg.chatId || "";
+    document.getElementById("tgTime").value = cfg.backupTime || "03:00";
+    document.getElementById("tgToken").placeholder = cfg.hasToken ? "Bot Token 已保存（留空不改）" : "Bot Token";
+    document.getElementById("tgStatus").textContent = "最近备份状态：" + (cfg.lastStatus || "尚未执行") + (cfg.pending ? "（有待备份变更）" : "");
+  }catch(e){}
+}
+async function saveTgConfig(){
+  try{
+    await api("/api/tg-config", {method:"POST", body:JSON.stringify({
+      enabled: document.getElementById("tgEnabled").checked,
+      botToken: document.getElementById("tgToken").value.trim(),
+      chatId: document.getElementById("tgChatId").value.trim(),
+      backupTime: document.getElementById("tgTime").value || "03:00"})});
+    document.getElementById("tgToken").value = "";
+    toast("TG 备份设置已保存"); loadTgConfig();
+  }catch(e){ toast(e.message); }
+}
+async function sendTgNow(){
+  try{
+    const res = await api("/api/backup/telegram", {method:"POST", body:"{}"});
+    toast("已发送到 TG"); loadTgConfig();
+  }catch(e){ toast("发送失败：" + e.message); loadTgConfig(); }
 }
 $("importFile").addEventListener("change", async e => {
   const file = e.target.files[0];
