@@ -9,7 +9,11 @@ import os
 import re
 import secrets
 import sqlite3
+import threading
 import time
+import urllib.error
+import urllib.request
+import uuid
 from datetime import datetime, timezone
 from http import cookies
 from http.server import BaseHTTPRequestHandler, ThreadingHTTPServer
@@ -178,6 +182,96 @@ def validate_record(data):
     }
 
 
+def tg_config(conn):
+    return {
+        "botToken": get_setting(conn, "tg_bot_token") or os.environ.get("TG_BOT_TOKEN", ""),
+        "chatId": get_setting(conn, "tg_chat_id") or os.environ.get("TG_CHAT_ID", ""),
+        "backupTime": get_setting(conn, "tg_backup_time") or "03:00",
+        "enabled": (get_setting(conn, "tg_enabled") or "0") == "1",
+        "pending": (get_setting(conn, "tg_backup_pending") or "0") == "1",
+        "lastStatus": get_setting(conn, "tg_last_backup_status") or "尚未执行",
+        "lastDate": get_setting(conn, "tg_last_backup_date") or "",
+    }
+
+
+def mark_data_dirty(conn):
+    try:
+        version = int(get_setting(conn, "tg_data_version") or "0")
+    except ValueError:
+        version = 0
+    set_setting(conn, "tg_data_version", str(version + 1))
+    set_setting(conn, "tg_backup_pending", "1")
+
+
+def send_backup_to_telegram(caption="夜间自动备份"):
+    with db() as conn:
+        cfg = tg_config(conn)
+        version = get_setting(conn, "tg_data_version") or "0"
+        rows = conn.execute("SELECT * FROM records ORDER BY date, id").fetchall()
+    if not cfg["botToken"] or not cfg["chatId"]:
+        raise ValueError("请先配置 Telegram Bot Token 和 Chat ID")
+    payload = {"app": "renqing-ledger", "version": 1, "exported_at": now_iso(),
+               "records": [row_to_record(r) for r in rows]}
+    file_bytes = json.dumps(payload, ensure_ascii=False, indent=2).encode()
+    stamp = datetime.now().strftime("%Y%m%d-%H%M%S")
+    boundary = uuid.uuid4().hex
+    parts = []
+    for name, value in (("chat_id", cfg["chatId"]),
+                        ("caption", f"人情账本{caption} {stamp}，共 {len(rows)} 笔")):
+        parts.append(f"--{boundary}\r\nContent-Disposition: form-data; name=\"{name}\"\r\n\r\n{value}\r\n".encode())
+    parts.append((f"--{boundary}\r\nContent-Disposition: form-data; name=\"document\"; "
+                  f"filename=\"renqing-ledger-{stamp}.json\"\r\n"
+                  "Content-Type: application/json\r\n\r\n").encode())
+    parts.append(file_bytes)
+    parts.append(f"\r\n--{boundary}--\r\n".encode())
+    req = urllib.request.Request(
+        f"https://api.telegram.org/bot{cfg['botToken']}/sendDocument",
+        data=b"".join(parts), method="POST",
+        headers={"Content-Type": f"multipart/form-data; boundary={boundary}"})
+    try:
+        with urllib.request.urlopen(req, timeout=25) as resp:
+            result = json.loads(resp.read().decode())
+        if not result.get("ok"):
+            raise RuntimeError(result.get("description", "Telegram 返回失败"))
+    except Exception as exc:
+        with db() as conn:
+            set_setting(conn, "tg_last_backup_status", f"失败 ({datetime.now():%Y-%m-%d %H:%M})：{str(exc)[:80]}")
+            conn.commit()
+        raise
+    with db() as conn:
+        set_setting(conn, "tg_last_backup_status", f"成功 ({datetime.now():%Y-%m-%d %H:%M})")
+        set_setting(conn, "tg_last_backup_date", datetime.now().strftime("%Y-%m-%d"))
+        if (get_setting(conn, "tg_data_version") or "0") == version:
+            set_setting(conn, "tg_backup_pending", "0")
+        conn.commit()
+
+
+def backup_scheduler_loop():
+    last_attempt = 0.0
+    while True:
+        try:
+            with db() as conn:
+                cfg = tg_config(conn)
+            if cfg["enabled"] and cfg["botToken"] and cfg["chatId"] and cfg["pending"]:
+                now = datetime.now()
+                try:
+                    hh, mm = map(int, cfg["backupTime"].split(":"))
+                except ValueError:
+                    hh, mm = 3, 0
+                in_window = 0 <= (now.hour * 60 + now.minute) - (hh * 60 + mm) < 5
+                if in_window and cfg["lastDate"] != now.strftime("%Y-%m-%d") and time.time() - last_attempt >= 60:
+                    last_attempt = time.time()
+                    print("[Backup Scheduler] 有数据变更，开始夜间自动备份...", flush=True)
+                    try:
+                        send_backup_to_telegram()
+                        print("[Backup Scheduler] 夜间自动备份成功", flush=True)
+                    except Exception as exc:
+                        print(f"[Backup Scheduler] 发送失败，保留待备份标记重试: {exc}", flush=True)
+        except Exception as exc:
+            print(f"[Backup Scheduler] 异常: {exc}", flush=True)
+        time.sleep(20)
+
+
 class Handler(BaseHTTPRequestHandler):
     server_version = "RenqingLedger/1.0"
 
@@ -257,6 +351,13 @@ class Handler(BaseHTTPRequestHandler):
                 })
             if not self.require_auth(conn):
                 return
+            if path == "/api/tg-config":
+                cfg = tg_config(conn)
+                return self.send_json({
+                    "enabled": cfg["enabled"], "backupTime": cfg["backupTime"],
+                    "chatId": cfg["chatId"], "hasToken": bool(cfg["botToken"]),
+                    "pending": cfg["pending"], "lastStatus": cfg["lastStatus"],
+                })
             if path == "/api/records":
                 rows = conn.execute(
                     "SELECT * FROM records ORDER BY date DESC, id DESC"
@@ -362,6 +463,31 @@ class Handler(BaseHTTPRequestHandler):
                 conn.execute("DELETE FROM sessions")
                 conn.commit()
                 return self.send_json({"ok": True}, headers=self.new_session(conn))
+            if path == "/api/tg-config":
+                token = str(data.get("botToken", "")).strip()
+                if token:
+                    set_setting(conn, "tg_bot_token", token)
+                set_setting(conn, "tg_chat_id", str(data.get("chatId", "")).strip())
+                bt = str(data.get("backupTime", "03:00")).strip()
+                if not re.match(r"^([01]\d|2[0-3]):[0-5]\d$", bt):
+                    bt = "03:00"
+                set_setting(conn, "tg_backup_time", bt)
+                set_setting(conn, "tg_enabled", "1" if data.get("enabled") else "0")
+                conn.commit()
+                cfg = tg_config(conn)
+                print(f"[Backup Scheduler] 配置已更新 | 启用: {cfg['enabled']} | 计划时间: {cfg['backupTime']}", flush=True)
+                return self.send_json({"ok": True, "enabled": cfg["enabled"],
+                                       "backupTime": cfg["backupTime"], "chatId": cfg["chatId"],
+                                       "hasToken": bool(cfg["botToken"]), "pending": cfg["pending"],
+                                       "lastStatus": cfg["lastStatus"]})
+            if path == "/api/backup/telegram":
+                try:
+                    send_backup_to_telegram("手动备份")
+                except Exception as exc:
+                    return self.send_json({"error": str(exc)}, 400)
+                with db() as conn2:
+                    cfg = tg_config(conn2)
+                return self.send_json({"ok": True, "lastStatus": cfg["lastStatus"], "pending": cfg["pending"]})
             if path == "/api/records":
                 try:
                     rec = validate_record(data)
@@ -376,6 +502,7 @@ class Handler(BaseHTTPRequestHandler):
                      rec["relation"], rec["direction"], rec["amount_cents"],
                      rec["method"], rec["place"], rec["returned"], rec["note"], ts, ts),
                 )
+                mark_data_dirty(conn)
                 conn.commit()
                 row = conn.execute("SELECT * FROM records WHERE id=?", (cur.lastrowid,)).fetchone()
                 return self.send_json({"record": row_to_record(row)}, 201)
@@ -409,6 +536,7 @@ class Handler(BaseHTTPRequestHandler):
                       r["direction"], r["amount_cents"], r["method"], r["place"],
                       r["returned"], r["note"], ts, ts) for r in cleaned],
                 )
+                mark_data_dirty(conn)
                 conn.commit()
                 return self.send_json({"ok": True, "imported": len(cleaned)})
         return self.send_json({"error": "not_found"}, 404)
@@ -437,6 +565,8 @@ class Handler(BaseHTTPRequestHandler):
                  rec["method"], rec["place"], rec["returned"], rec["note"],
                  now_iso(), int(match.group(1))),
             )
+            if cur.rowcount:
+                mark_data_dirty(conn)
             conn.commit()
             if cur.rowcount == 0:
                 return self.send_json({"error": "这条记录不存在"}, 404)
@@ -452,6 +582,8 @@ class Handler(BaseHTTPRequestHandler):
             if not self.require_auth(conn):
                 return
             cur = conn.execute("DELETE FROM records WHERE id=?", (int(match.group(1)),))
+            if cur.rowcount:
+                mark_data_dirty(conn)
             conn.commit()
             if cur.rowcount == 0:
                 return self.send_json({"error": "这条记录不存在"}, 404)
@@ -464,6 +596,7 @@ def main():
         with db() as conn:
             if password_state(conn) == "unset":
                 print("[renqing-ledger] 首次启动：打开网页设置访问密码（无默认密码）", flush=True)
+    threading.Thread(target=backup_scheduler_loop, daemon=True).start()
     print(f"[renqing-ledger] listening on {HOST}:{PORT}, db={DB_PATH}", flush=True)
     ThreadingHTTPServer((HOST, PORT), Handler).serve_forever()
 
