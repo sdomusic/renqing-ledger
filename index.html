@@ -148,6 +148,19 @@
   .auth-card .btn{width:100%; padding:14px; margin-top:14px; font-size:16px}
   .err{color:var(--red); font-size:14px; min-height:20px; margin-top:10px}
   .backup-grid{display:grid; gap:12px}
+  .seal{background:linear-gradient(145deg,#d64533,#a92c1e)}
+  .card{transition:transform .12s, box-shadow .12s}
+  .cat-card:hover,.record:hover,.person-row:hover{transform:translateY(-1px);
+    box-shadow:0 6px 20px rgba(80,55,20,.13)}
+  .toolbar select{border:1px solid var(--line); background:var(--card); border-radius:999px;
+    padding:8px 12px; font-size:14px; cursor:pointer}
+  .status-pill{display:inline-block; font-size:11px; font-weight:700; border-radius:999px;
+    padding:2px 8px; margin-top:4px}
+  .status-pill.owe{background:var(--amber-soft); color:var(--amber)}
+  .status-pill.owed{background:var(--green-soft); color:var(--green)}
+  .status-pill.even{background:var(--slate-soft); color:var(--slate)}
+  .empty .big{width:72px;height:72px;margin:0 auto 12px;border-radius:50%;
+    background:var(--amber-soft);display:flex;align-items:center;justify-content:center}
   @media(max-width:720px){
     .cards{grid-template-columns:repeat(2,1fr)}
     .cat-cards{grid-template-columns:1fr}
@@ -274,6 +287,7 @@ let records = [];
 let view = "overview";
 let year = new Date().getFullYear();
 let filterCat = "全部", filterDir = "全部", searchText = "", personSearch = "";
+let filterMonth = "all", listSort = "date", peopleSort = "recent";
 let editingId = null, formCat = "红事", formDir = "out";
 let toastTimer = null;
 
@@ -457,6 +471,7 @@ function showPending(){ filterCat = "全部"; filterDir = "pending"; searchText 
 
 function renderList(){
   let list = records.filter(inYear);
+  if(filterMonth !== "all") list = list.filter(r=>+r.date.slice(5,7)===+filterMonth);
   if(filterCat !== "全部") list = list.filter(r=>r.category===filterCat);
   if(filterDir === "out" || filterDir === "in") list = list.filter(r=>r.direction===filterDir);
   if(filterDir === "pending") list = records.filter(r=>r.direction==="in" && r.returned==="pending");
@@ -464,6 +479,8 @@ function renderList(){
     const q = searchText.toLowerCase();
     list = list.filter(r => [r.person,r.event,r.relation,r.place,r.note].join(" ").toLowerCase().includes(q));
   }
+  if(listSort === "amountDesc") list = list.slice().sort((a,b)=>b.amount-a.amount);
+  if(listSort === "amountAsc") list = list.slice().sort((a,b)=>a.amount-b.amount);
   const chips = (items, current, fn) => items.map(([v,label]) =>
     `<button class="chip ${current===v?"on":""}" onclick="${fn}('${v}')">${label}</button>`).join("");
   let html = `<div class="toolbar">
@@ -475,6 +492,18 @@ function renderList(){
     </div>
     <div class="toolbar">
       ${chips([["全部","全部方向"],["out","随礼支出"],["in","收礼收入"],["pending","待回礼"]], filterDir, "setFilterDir")}
+    </div>
+    <div class="toolbar">
+      <select onchange="filterMonth=this.value;renderList()">
+        <option value="all" ${filterMonth==="all"?"selected":""}>全部月份</option>
+        ${Array.from({length:12},(_,i)=>i+1).map(m=>
+          `<option value="${m}" ${+filterMonth===m?"selected":""}>${m} 月</option>`).join("")}
+      </select>
+      <select onchange="listSort=this.value;renderList()">
+        <option value="date" ${listSort==="date"?"selected":""}>按日期</option>
+        <option value="amountDesc" ${listSort==="amountDesc"?"selected":""}>金额从高到低</option>
+        <option value="amountAsc" ${listSort==="amountAsc"?"selected":""}>金额从低到高</option>
+      </select>
       <span class="hint" style="margin-left:auto">${list.length} 笔 · 支出 ${money(sum(list,"out"))} · 收入 ${money(sum(list,"in"))}</span>
     </div>`;
   if(!list.length){
@@ -521,9 +550,18 @@ function peopleStats(){
 function renderPeople(){
   let people = peopleStats();
   if(personSearch) people = people.filter(p=>p.person.includes(personSearch));
+  if(peopleSort === "iOwe") people.sort((a,b)=>(a.out-a.inn)-(b.out-b.inn));
+  if(peopleSort === "oweMe") people.sort((a,b)=>(b.out-b.inn)-(a.out-a.inn));
+  if(peopleSort === "total") people.sort((a,b)=>(b.out+b.inn)-(a.out+a.inn));
   let html = `<div class="toolbar">
     <input class="search" placeholder="搜对方姓名…" value="${esc(personSearch)}"
       oninput="personSearch=this.value;renderPeopleKeepFocus()">
+    <select onchange="peopleSort=this.value;renderPeople()">
+      <option value="recent" ${peopleSort==="recent"?"selected":""}>最近往来</option>
+      <option value="iOwe" ${peopleSort==="iOwe"?"selected":""}>我待回礼优先</option>
+      <option value="oweMe" ${peopleSort==="oweMe"?"selected":""}>对方欠人情优先</option>
+      <option value="total" ${peopleSort==="total"?"selected":""}>往来总额</option>
+    </select>
     <span class="hint">${people.length} 人</span></div>
     <div class="hint" style="margin-bottom:12px">净差 = 我随的 − 对方给我的。正数说明我给得多，下次对方有事可参考对方上次给的数。</div>`;
   if(!people.length) html += `<div class="empty"><div class="big">👥</div>还没有往来记录</div>`;
@@ -534,6 +572,9 @@ function renderPeople(){
       <div class="record-main">
         <div class="record-title">${esc(p.person)}${p.relation ? ' <span style="color:var(--muted);font-size:12px">'+esc(p.relation)+"</span>" : ""}</div>
         <div class="record-meta">${p.count} 笔 · 最近 ${p.lastDate}${p.pending ? " · 待回礼 "+p.pending+" 笔" : ""}</div>
+        ${net<0 ? '<span class="status-pill owe">我待回礼 '+money(-net)+'</span>'
+          : net>0 ? '<span class="status-pill owed">对方欠人情 '+money(net)+'</span>'
+          : '<span class="status-pill even">两清</span>'}
       </div>
       <div class="person-net">
         <div class="net" style="color:${net>0?"var(--red)":net<0?"var(--green)":"var(--muted)"}">
